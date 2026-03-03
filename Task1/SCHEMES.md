@@ -1,1 +1,0 @@
-[Карта IT ландшафта/диаграмма интеграции приложений](https://miro.com/app/board/uXjVGS0gG3g=/?share_link_id=3622935157)
