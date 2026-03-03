@@ -1,0 +1,49 @@
+@startuml
+!include <C4/C4_Context>
+
+title Заявка на кредит онлайн - Диаграмма контекста
+
+
+Person(customerNew, "Новый клиент", "Подаёт кредитную заявку с сайта. Может получить предварительное решение по паспорту.")
+Person(customerExisting, "Существующий клиент", "Подаёт заявку из интернет-банка, может видеть предодобренные предложения.")
+Person(frontOffice, "Фронт-офис (отделение)", "Идентифицирует клиента, продолжает оформление заявки через АБС.")
+Person(creditOps, "Бэк-офис кредиты", "Обрабатывает заявки в кредитном конвейере.")
+
+System(site, "Сайт банка", "Подача кредитной заявки (ФИО/телефон/паспорт).")
+System(internetBank, "Интернет-банк", "Подача заявки, предодобренные предложения, OTP подтверждение.")
+System(abs, "АБС", "Core banking. Работа отделений, оформление кредита.")
+System(creditConveyor, "Кредитный конвейер", "Workflow обработки заявок и принятия решений (Camunda + Oracle).")
+System(scoring, "Система кредитного скоринга", "ML scoring (Flask + PostgreSQL).")
+System_Ext(bki, "Бюро кредитных историй", "External", "Данные по кредитной истории (REST API).")
+System_Ext(smsGateway, "SMS-шлюз / Телеком", "External", "Отправка SMS кода и уведомлений.")
+
+System_Boundary(digital, "Credit Digital Layer (New)") {
+  System(appService, "Credit Application Service", "Единый сервис заявок, статусы, единый ID.")
+  System(notifyService, "Notification Service", "SMS по статусам заявки.")
+  System(otpService, "OTP/SMS Service", "Генерация/проверка OTP.")
+  System(preApproval, "Pre-Approval Service", "Предодобренные предложения (опционально).")
+}
+
+Rel(customerNew, site, "Просмотр условий и подача заявки", "HTTPS")
+Rel(customerExisting, internetBank, "Подача заявки / предодобрение", "HTTPS")
+Rel(frontOffice, abs, "Оформление кредита", "Desktop")
+Rel(creditOps, creditConveyor, "Работа с заявками", "Web UI")
+
+Rel(site, appService, "Create credit application", "REST/HTTPS")
+Rel(internetBank, appService, "Create credit application", "REST/HTTPS")
+Rel(internetBank, otpService, "OTP confirm", "REST/HTTPS")
+
+Rel(appService, creditConveyor, "Send application (near real-time)", "REST/Integration")
+Rel(creditConveyor, scoring, "Scoring request", "REST")
+Rel(scoring, bki, "Credit history request", "REST")
+Rel(abs, scoring, "Client data & payment history (existing clients)", "Batch/API")
+
+Rel(creditConveyor, appService, "Status updates", "REST/Event")
+Rel(appService, notifyService, "Notify on status change", "Event/REST")
+Rel(notifyService, smsGateway, "Send SMS status", "HTTPS")
+Rel(otpService, smsGateway, "Send OTP SMS", "HTTPS")
+
+Rel(preApproval, appService, "Provide pre-approved offers", "REST")
+Rel(internetBank, preApproval, "Fetch pre-approved offers", "REST/HTTPS")
+
+@enduml

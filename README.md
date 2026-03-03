@@ -1,1 +1,1 @@
-# architecture-pro-black_friday
+# architecture-pro-standart

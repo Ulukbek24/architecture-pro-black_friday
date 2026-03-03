@@ -1,0 +1,33 @@
+@startuml
+!include <C4/C4_Context>
+
+title Передача ставок в кол-центр - Диаграмма контекста
+
+Person(customer, "Клиент", "Звонит в кол-центр, чтобы уточнить условия депозитов.")
+Person(agentBank, "Оператор кол-центра банка", "Консультирует клиента по актуальным ставкам.")
+Person(agentPartner, "Оператор партнёрского кол-центра", "Консультирует клиента по актуальным ставкам (во внешней системе).")
+Person(rateManager, "Менеджер депозитов", "Обновляет/подтверждает ставки и условия.")
+
+System(rateService, "Rate Service (Central Registry)", "Хранение актуальных ставок, версий, RBAC, аудит.")
+System(callCenterBank, "Система кол-центра банка", "Внутренняя CRM кол-центра (подрядчик).")
+System_Ext(callCenterPartner, "Система партнёрского кол-центра", "External", "Внешняя система партнёра. Получает ставки файлами.")
+System(apiGateway, "API Gateway / Integration Adapter", "Контролируемый доступ кол-центра к Rate Service.")
+System(exportService, "Export Service", "Формирует файл ставок (CSV/XLSX) и передаёт партнёру.")
+System_Ext(secureChannel, "Secure File Transfer Channel", "External", "Передача файла партнёру (не API/SFTP).")
+
+Rel(customer, agentBank, "Звонок, консультация", "Phone")
+Rel(customer, agentPartner, "Звонок, консультация", "Phone")
+
+Rel(agentBank, callCenterBank, "Просматривает ставки в UI", "Web UI")
+Rel(agentPartner, callCenterPartner, "Использует импортированный файл ставок", "External UI")
+
+Rel(rateManager, rateService, "Обновляет ставки и условия", "Web/Admin UI")
+
+Rel(callCenterBank, apiGateway, "Запрашивает актуальные ставки", "REST/HTTPS")
+Rel(apiGateway, rateService, "Доступ к ставкам (RBAC + audit)", "REST/HTTPS")
+
+Rel(rateService, exportService, "Триггер на экспорт (RatesUpdated) / запрос экспорта", "Event/REST")
+Rel(exportService, secureChannel, "Передача файла ставок (CSV/XLSX)", "File transfer")
+Rel(secureChannel, callCenterPartner, "Партнёр получает файл ставок", "File import")
+
+@enduml

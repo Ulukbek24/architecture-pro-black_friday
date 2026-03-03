@@ -1,0 +1,47 @@
+@startuml task4_container_rates_callcenter
+!include <C4/C4_Container>
+
+title Передача ставок в кол-центр - Диаграмма контейнеров
+
+Person(agentBank, "Оператор кол-центра банка", "Консультирует клиента по ставкам.")
+Person(agentPartner, "Оператор партнёрского кол-центра", "Консультирует клиента по ставкам.")
+Person(rateManager, "Менеджер депозитов", "Обновляет ставки.")
+System_Ext(secureChannel, "Secure File Transfer Channel", "External", "Передача файлов партнёру (не API/SFTP).")
+
+System_Boundary(rateBoundary, "Rate Service (Central Registry)") {
+  Container(rateApi, "Rate Service API", ".NET/Java", "API получения ставок и управления ставками.")
+  ContainerDb(rateDb, "Rates DB", "MS SQL/Oracle", "Ставки, версии, аудит, RBAC.")
+  Container(rateAdmin, "Rate Admin UI", "Web", "Интерфейс управления ставками (для сотрудников).")
+}
+
+System_Boundary(gatewayBoundary, "Integration Layer") {
+  Container(apiGateway, "API Gateway / Adapter", ".NET/Java", "Авторизация, лимиты, кэширование, логирование.")
+  Container(cache, "Rates Cache", "Redis/In-memory", "Кэш актуальных ставок для ускорения ответов кол-центру.")
+}
+
+System_Boundary(exportBoundary, "Partner Export") {
+  Container(exportService, "Export Service", ".NET/Java", "Формирование файла ставок и отправка партнёру.")
+  ContainerDb(exportLogDb, "Export Log DB", "MS SQL", "История выгрузок, версии, статусы доставки, ретраи.")
+}
+
+System(callCenterBank, "Система кол-центра банка", "React + Spring Boot + PostgreSQL", "Внутренняя система подрядчика.")
+System_Ext(callCenterPartner, "Система партнёрского кол-центра", "External", "Получает ставки файлами и импортирует их.")
+
+Rel(rateManager, rateAdmin, "Обновляет ставки", "Web")
+Rel(rateAdmin, rateApi, "CRUD ставки/условия", "HTTPS")
+Rel(rateApi, rateDb, "Read/Write", "SQL")
+
+Rel(callCenterBank, apiGateway, "Получение ставок (near real-time)", "REST/HTTPS")
+Rel(apiGateway, cache, "Read/Write cache", "Internal")
+Rel(apiGateway, rateApi, "Получение ставок", "REST/HTTPS")
+
+Rel(rateApi, exportService, "Trigger export (RatesUpdated) / request export", "Event/REST")
+Rel(exportService, exportLogDb, "Persist export history & status", "SQL")
+Rel(exportService, rateApi, "Read rates snapshot", "REST/HTTPS")
+
+Rel(exportService, secureChannel, "Send file (CSV/XLSX)", "File")
+Rel(secureChannel, callCenterPartner, "Partner receives file", "File")
+Rel(agentBank, callCenterBank, "Работа со ставками", "UI")
+Rel(agentPartner, callCenterPartner, "Работа со ставками", "UI")
+
+@enduml

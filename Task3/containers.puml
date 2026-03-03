@@ -1,0 +1,83 @@
+@startuml
+!include <C4/C4_Container>
+
+title Открытие депозитов онлайн - Диаграмма контейнеров
+
+Person(customer, "Клиент", "Подаёт заявки на депозит через сайт или интернет-банк.")
+Person(backDeposits, "Бэк-офис депозиты", "Обрабатывает заявки и подтверждает условия в АБС.")
+Person(frontOffice, "Фронт-офис (отделение)", "KYC/идентификация и оформление депозита в АБС.")
+Person(callCenterAgent, "Оператор кол-центра", "Звонит клиентам по заявкам с сайта, предлагает условия.")
+
+System_Ext(smsGateway, "SMS-шлюз / Телеком", "External", "Отправка SMS клиентам.")
+
+System_Boundary(siteBoundary, "Сайт банка") {
+  Container(siteWeb, "Website Frontend", "React", "UI: депозиты, ставки, форма заявки.")
+  Container(siteBackend, "Website Backend", "PHP", "Обработка формы и вызов API цифрового слоя.")
+}
+
+System_Boundary(ibBoundary, "Интернет-банк") {
+  Container(ibWebUI, "IB Web UI", "ASP.NET MVC", "UI для просмотра депозитов и подачи заявки.")
+  Container(ibBackend, "IB Backend (Monolith)", ".NET Framework", "Логика подачи заявок + интеграции.")
+  ContainerDb(ibDb, "IB DB", "MS SQL", "Данные интернет-банка.")
+  Container(ibOtpExt, "OTP Extension Module", ".NET", "Расширение OTP подтверждения.")
+}
+
+System_Boundary(digitalBoundary, "Digital Deposit MVP Layer (New)") {
+  Container(appService, "Deposit Application Service", ".NET/Java", "Заявки, статусы, идемпотентность, API для каналов.")
+  ContainerDb(appDb, "Applications DB", "MS SQL", "Заявки и статусы (audit, idempotency).")
+
+  Container(rateService, "Rate Service", ".NET/Java", "Хранилище ставок (актуальные/персональные).")
+  ContainerDb(rateDb, "Rates DB", "Oracle/MS SQL", "Ставки + RBAC + аудит изменений.")
+
+  Container(notificationService, "Notification Service", ".NET/Java", "Уведомления по событиям: ставка подтверждена / депозит открыт.")
+  Container(otpService, "OTP/SMS Service", ".NET/Java", "Генерация и проверка OTP.")
+  Container(absAdapter, "ABS Integration Adapter", ".NET/Java", "Контролируемая интеграция с АБС.")
+}
+
+System_Boundary(absBoundary, "АБС") {
+  Container(absClient, "ABS Desktop Client", "Delphi", "Рабочее место сотрудников.")
+  ContainerDb(absDb, "ABS DB", "Oracle", "Основной контур учёта и депозитов.")
+  Container(absProc, "ABS PL/SQL Procedures", "PL/SQL", "Бизнес-логика депозитов и документов.")
+}
+
+System_Boundary(ccBoundary, "Система кол-центра") {
+  Container(ccWeb, "CC Web UI", "React", "Интерфейс оператора.")
+  Container(ccBackend, "CC Backend", "Java Spring Boot", "Логика и интеграции.")
+  ContainerDb(ccDb, "CC DB", "PostgreSQL", "Данные заявок/обращений.")
+}
+
+Rel(customer, siteWeb, "Просмотр депозитов / заявка", "HTTPS")
+Rel(customer, ibWebUI, "Подача заявки", "HTTPS")
+Rel(callCenterAgent, ccWeb, "Работа с заявками", "Web")
+Rel(backDeposits, absClient, "Подтверждение условий", "Desktop")
+Rel(frontOffice, absClient, "KYC и оформление", "Desktop")
+
+Rel(siteWeb, siteBackend, "Submit form", "HTTPS")
+Rel(siteBackend, rateService, "Get deposits + rates", "REST/HTTPS")
+Rel(siteBackend, appService, "Create application (lead)", "REST/HTTPS")
+
+Rel(ibWebUI, ibBackend, "UI calls", "HTTPS")
+Rel(ibBackend, rateService, "Get deposits + rates + personalized", "REST/HTTPS")
+Rel(ibBackend, appService, "Create deposit application", "REST/HTTPS")
+Rel(ibBackend, ibOtpExt, "OTP initiate/confirm", "Internal")
+Rel(ibOtpExt, otpService, "Generate/verify OTP", "REST/HTTPS")
+Rel(ibBackend, ibDb, "Read/Write", "SQL")
+
+Rel(appService, appDb, "Persist applications", "SQL")
+Rel(rateService, rateDb, "Persist rates", "SQL")
+
+Rel(otpService, smsGateway, "Send OTP SMS", "HTTPS")
+Rel(notificationService, smsGateway, "Send notification SMS", "HTTPS")
+
+Rel(appService, absAdapter, "Send application for processing", "REST/HTTPS")
+Rel(absAdapter, absProc, "Confirm terms/open deposit", "Integration")
+Rel(absProc, absDb, "Execute business logic", "PL/SQL")
+Rel(absClient, absProc, "Invoke procedures", "Internal")
+
+Rel(absProc, notificationService, "Event: rate confirmed / deposit opened", "Integration")
+
+Rel(appService, ccBackend, "Push leads/applications", "REST/HTTPS")
+Rel(ccWeb, ccBackend, "UI calls", "HTTPS")
+Rel(ccBackend, ccDb, "Read/Write", "SQL")
+
+@enduml

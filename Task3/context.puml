@@ -1,0 +1,48 @@
+@startuml
+!include <C4/C4_Context>
+
+title Открытие депозитов онлайн - Диаграмма контекста
+
+Person(customer, "Клиент", "Новый или существующий клиент банка. Подаёт заявку на депозит.")
+Person(frontOffice, "Фронт-офис (отделение)", "KYC/идентификация и оформление депозита в АБС.")
+Person(backDeposits, "Бэк-офис депозиты", "Обрабатывает заявки и подтверждает условия в АБС.")
+Person(callCenterAgent, "Оператор кол-центра", "Звонит клиентам по заявкам с сайта, может предложить особые условия.")
+
+System(site, "Сайт банка", "Показывает список депозитов и ставки. Принимает заявку.")
+System(internetBank, "Интернет-банк", "Подача заявки на депозит и подтверждение по SMS-коду.")
+System(abs, "АБС", "Основная банковская система (депозиты, документы, учёт).")
+System(callCenterSystem, "Система кол-центра", "CRM кол-центра подрядчика. Обработка обращений/заявок.")
+System_Ext(smsGateway, "SMS-шлюз / Телеком", "Отправка SMS клиентам (OTP и уведомления).")
+
+System_Boundary(digitalBoundary, "Digital Deposit MVP Layer") {
+  System(appService, "Deposit Application Service", "Приём заявок, статусы, идемпотентность.")
+  System(rateService, "Rate Service", "Источник актуальных/персональных ставок вместо XLS.")
+  System(notificationService, "Notification Service", "Отправка уведомлений: ставка подтверждена / депозит открыт.")
+  System(otpService, "OTP/SMS Service", "Генерация и проверка OTP-кодов.")
+  System(absAdapter, "ABS Integration Adapter", "Контролируемая интеграция с АБС без нагрузки на Oracle DB.")
+}
+
+Rel(customer, site, "Подаёт заявку/смотрит ставки", "HTTPS")
+Rel(customer, internetBank, "Подаёт заявку на депозит", "HTTPS")
+Rel(customer, smsGateway, "Получает SMS", "SMS")
+
+Rel(frontOffice, abs, "Оформляет депозит, загружает документы", "Desktop UI")
+Rel(backDeposits, abs, "Подтверждает условия и ставку", "Desktop UI")
+Rel(callCenterAgent, callCenterSystem, "Обрабатывает заявки", "Web UI")
+
+Rel(site, appService, "Создаёт заявку", "REST/HTTPS")
+Rel(site, rateService, "Получает список депозитов и ставки", "REST/HTTPS")
+
+Rel(internetBank, appService, "Создаёт заявку", "REST/HTTPS")
+Rel(internetBank, rateService, "Получает ставки/персональные ставки", "REST/HTTPS")
+Rel(internetBank, otpService, "OTP confirm", "REST/HTTPS")
+
+Rel(appService, absAdapter, "Передаёт заявку на обработку в MVP", "REST/HTTPS")
+Rel(absAdapter, abs, "Контролируемая интеграция", "Integration")
+
+Rel(abs, notificationService, "Событие: ставка подтверждена / депозит открыт", "Integration")
+Rel(notificationService, smsGateway, "Отправка SMS", "HTTPS")
+Rel(otpService, smsGateway, "Отправка OTP SMS", "HTTPS")
+
+Rel(appService, callCenterSystem, "Передача заявок с сайта в кол-центр", "REST/HTTPS")
+@enduml

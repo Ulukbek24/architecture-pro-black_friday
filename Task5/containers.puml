@@ -1,0 +1,87 @@
+@startuml
+!include <C4/C4_Container>
+
+title Заявка на кредит онлайн - Диаграмма контейнеров
+
+Person(customer, "Клиент", "Подаёт кредитную заявку онлайн.")
+Person(frontOffice, "Фронт-офис (отделение)", "Продолжает оформление заявки, идентификация.")
+Person(creditOps, "Бэк-офис кредиты", "Обработка заявки в конвейере.")
+
+System_Ext(bki, "БКИ", "External", "Кредитная история (REST).")
+System_Ext(smsGateway, "SMS Gateway", "External", "OTP и уведомления (SMS).")
+
+System_Boundary(siteBoundary, "Сайт банка") {
+  Container(siteWeb, "Website Frontend", "React", "Форма заявки на кредит.")
+  Container(siteBackend, "Website Backend", "PHP", "Передача заявки в цифровой слой.")
+}
+
+System_Boundary(ibBoundary, "Интернет-банк") {
+  Container(ibWebUI, "IB Web UI", "ASP.NET MVC", "Заявки и предодобрения.")
+  Container(ibBackend, "IB Backend", ".NET Framework", "Логика подачи заявок.")
+  Container(ibOtpExt, "OTP Extension Module", ".NET", "OTP подтверждение заявки.")
+  ContainerDb(ibDb, "IB DB", "MS SQL", "Данные интернет-банка.")
+}
+
+System_Boundary(digitalBoundary, "Credit Digital Layer (New)") {
+  Container(appService, "Credit Application Service", ".NET/Java", "Заявки, статусы, единый ID, API.")
+  ContainerDb(appDb, "Applications DB", "MS SQL", "Заявки + статусы + аудит + идемпотентность.")
+  Container(preApprovalService, "Pre-Approval Service", ".NET/Java", "Хранение предодобренных предложений (по клиентам).")
+  ContainerDb(preApprovalDb, "Pre-Approval DB", "MS SQL/PostgreSQL", "Предодобренные офферы.")
+  Container(notificationService, "Notification Service", ".NET/Java", "Отправка SMS по статусам.")
+  Container(otpService, "OTP/SMS Service", ".NET/Java", "OTP генерация/проверка.")
+  Container(conveyorAdapter, "Credit Conveyor Adapter", ".NET/Java", "Интеграция в near real-time + ретраи/идемпотентность.")
+}
+
+System_Boundary(conveyorBoundary, "Кредитный конвейер") {
+  Container(conveyorUI, "Conveyor UI", "Web", "Работа сотрудников кредита.")
+  Container(conveyorEngine, "BPM Engine", "Camunda", "Workflow обработки заявок.")
+  ContainerDb(conveyorDb, "Conveyor DB", "Oracle", "Заявки и состояние процессов.")
+}
+
+System_Boundary(scoringBoundary, "Система скоринга") {
+  Container(scoringApi, "Scoring API", "Python Flask", "Scoring requests.")
+  ContainerDb(scoringDb, "Scoring DB", "PostgreSQL", "Скоринг результаты, фичи.")
+}
+
+System_Boundary(absBoundary, "АБС") {
+  Container(absClient, "ABS Desktop Client", "Delphi", "Рабочее место отделения.")
+  ContainerDb(absDb, "ABS DB", "Oracle", "Данные банка.")
+  Container(absProc, "ABS PL/SQL Procedures", "PL/SQL", "Операции и договоры.")
+}
+
+Rel(customer, siteWeb, "Подаёт заявку", "HTTPS")
+Rel(customer, ibWebUI, "Подаёт заявку", "HTTPS")
+Rel(frontOffice, absClient, "Оформление кредита", "Desktop")
+Rel(creditOps, conveyorUI, "Обработка заявки", "Web UI")
+
+Rel(siteWeb, siteBackend, "Submit form", "HTTPS")
+Rel(siteBackend, appService, "Create credit application", "REST/HTTPS")
+
+Rel(ibWebUI, ibBackend, "UI calls", "HTTPS")
+Rel(ibBackend, appService, "Create credit application", "REST/HTTPS")
+Rel(ibBackend, preApprovalService, "Get pre-approved offers", "REST/HTTPS")
+Rel(ibBackend, ibOtpExt, "OTP initiate/confirm", "Internal")
+Rel(ibOtpExt, otpService, "Generate/verify OTP", "REST/HTTPS")
+Rel(ibBackend, ibDb, "Read/Write", "SQL")
+
+Rel(appService, appDb, "Persist apps/status", "SQL")
+Rel(preApprovalService, preApprovalDb, "Persist offers", "SQL")
+
+Rel(appService, conveyorAdapter, "Send application", "REST/HTTPS")
+Rel(conveyorAdapter, conveyorEngine, "Start workflow", "REST/Integration")
+Rel(conveyorEngine, conveyorDb, "Read/Write", "SQL")
+Rel(conveyorUI, conveyorEngine, "Manage processes", "Internal")
+
+Rel(conveyorEngine, scoringApi, "Scoring request", "REST")
+Rel(scoringApi, bki, "Credit history request", "REST")
+Rel(scoringApi, scoringDb, "Read/Write", "SQL")
+
+Rel(absDb, scoringApi, "Client data / payments (batch or API)", "Batch/API")
+
+Rel(conveyorEngine, appService, "Status updates", "REST/Event")
+Rel(appService, notificationService, "Trigger SMS on status change", "Event/REST")
+Rel(notificationService, smsGateway, "Send status SMS", "HTTPS")
+
+Rel(otpService, smsGateway, "Send OTP SMS", "HTTPS")
+
+@enduml
